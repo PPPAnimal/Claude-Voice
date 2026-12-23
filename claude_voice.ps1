@@ -34,8 +34,14 @@ function Log([string]$m) {
 }
 function Esc([string]$t) { [Security.SecurityElement]::Escape($t) }
 
+# Words written in capitals are spelled out letter by letter by the voices (AIR -> "A I R"). Lowercase them, except real acronyms.
+$acro = @("AI","AA","AT","HQ","HUD","UAV","SAM","APC","IFV","PPP","CTI","LED","GPS","HMG","LMG","RPG","MRAP","FPS","UI","PC","HE","AP","ATGM","MG","IR","NV","TV","US","UK","USA","UN","NATO","VIP","OK","ID","DLC","USB","CAS","CC","TNT","KIA","MIA","POW","ETA","AFK","MP","NPC","DPS")
+function Fix-Caps([string]$t) {
+    [regex]::Replace($t, '\b[A-Z]{2,}\b', { param($m) if ($acro -contains $m.Value) { $m.Value } else { $m.Value.ToLower() } })
+}
 function Speak-Line([string]$text) {
     $text = ($text -replace '\s+', ' ').Trim()
+    $text = Fix-Caps $text
     if ($text.Length -lt 2) { return }
     Log ("speak: " + $text)
     if ($usePiper) {
