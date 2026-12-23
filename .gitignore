@@ -1,0 +1,5 @@
+piper/
+*.log
+*.pid
+*.wav
+dist/

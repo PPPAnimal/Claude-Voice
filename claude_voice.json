@@ -1,0 +1,10 @@
+{
+  "engine": "auto",
+  "piper_voice": "en_US-danny-low",
+  "length_scale": 0.8,
+  "sentence_silence": 0.35,
+  "pitch": 1.0,
+  "speak_system_chat": true,
+  "speak_claude_lines": true,
+  "log_dir": ""
+}
