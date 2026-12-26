@@ -3,7 +3,7 @@
 Hear the AI commander in the **Purchasing Power Project** (Arma 3 CTI) instead of reading the chat. Claude's replies,
 the truck, shuttle, air and fire-call notices, and the server tips are spoken aloud in a gruff drill-sergeant style.
 
-It only reads Claude's lines and system chat, not other players' chat.
+It only reads Claude's lines, system chat and airport radio calls, not other players' chat.
 
 ## Install (about one minute)
 
@@ -26,6 +26,14 @@ double-click **Install Better Voice.cmd**. It downloads the Piper speech engine 
 sources, checks them, and Claude Voice uses them automatically next time you start it. Stop and start it once after
 installing. If anything goes wrong with Piper it falls back to the Windows voice.
 
+## Pilot voice (optional, about 63 MB)
+
+Airport radio calls come in two voices: the tower in Danny, the pilots (AI pilots and players) in **Ryan**. After
+the better voice is installed, double-click **Install Pilot Voice.cmd**. It downloads the Ryan voice from its original
+source ([en_US-ryan-low on Hugging Face](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ryan/low))
+and checks it. Stop and start Claude Voice once. Without it, pilot calls are spoken in Danny.
+Ryan is CC BY-NC-SA 4.0 (non-commercial use, with credit); see THIRD_PARTY.md.
+
 ## Settings
 
 Edit `claude_voice.json` (Notepad is fine), then stop and start Claude Voice:
@@ -34,17 +42,21 @@ Edit `claude_voice.json` (Notepad is fine), then stop and start Claude Voice:
 |---|---|
 | `engine` | `auto` (Piper if installed, else Windows) or `windows` |
 | `piper_voice` | name of an installed Piper voice, default `en_US-danny-low` |
+| `pilot_voice` | Piper voice for pilot radio calls, default `en_US-ryan-low` (falls back to `piper_voice` when not installed) |
+| `pilot_length_scale` | speed of the pilot voice, default `0.9` |
 | `length_scale` | speed with Piper: lower is faster, `0.8` is brisk, `1.0` is normal |
 | `sentence_silence` | pause between sentences, seconds |
 | `pitch` | `1.0` is the voice as is; lower numbers (for example `0.88`) make it deeper and slower |
 | `speak_system_chat` | read system chat lines (service trucks, tips, notices) |
 | `speak_claude_lines` | read chat lines that start with `Claude:` |
+| `speak_radio` | read airport radio calls (tower and pilots) |
 | `log_dir` | only if your Arma logs are not in `%LOCALAPPDATA%\Arma 3` |
 
 ## How it works, and privacy
 
 The server's in-game chat handler writes lines like `PPPVOICE|ch 16|...|text` into your own Arma log.
 Claude Voice reads new lines from the newest `arma3_x64_*.rpt` in your Arma log folder and speaks the ones above.
+Radio calls carry `from atc-pilot` or `from atc-tower`; the server only sends them to players in radio range of the airport.
 It sends nothing anywhere and has no network access. The only downloads are the optional Piper files, from
 github.com and huggingface.co, checked against fixed checksums.
 
