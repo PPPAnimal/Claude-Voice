@@ -30,7 +30,8 @@ installing. If anything goes wrong with Piper it falls back to the Windows voice
 
 Airport radio calls come in two voices: the tower in Danny, the pilots (AI pilots and players) in **Ryan**. After
 the better voice is installed, double-click **Install Pilot Voice.cmd**. It downloads the Ryan voice from its original
-source and checks it. Stop and start Claude Voice once. Without it, pilot calls are spoken in Danny.
+source ([en_US-ryan-low on Hugging Face](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ryan/low))
+and checks it. Stop and start Claude Voice once. Without it, pilot calls are spoken in Danny.
 Ryan is CC BY-NC-SA 4.0 (non-commercial use, with credit); see THIRD_PARTY.md.
 
 ## Settings
