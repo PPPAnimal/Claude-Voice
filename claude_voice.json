@@ -5,6 +5,7 @@
   "pilot_length_scale": 0.9,
   "length_scale": 0.8,
   "sentence_silence": 0.35,
+  "period_pause": 0.6,
   "pitch": 1.0,
   "speak_system_chat": true,
   "speak_claude_lines": true,

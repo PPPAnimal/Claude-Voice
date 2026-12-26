@@ -15,7 +15,7 @@ $state = Join-Path $env:LOCALAPPDATA "ClaudeVoice"
 New-Item -ItemType Directory -Force $state | Out-Null
 $cfgPath = Join-Path $root "claude_voice.json"
 $cfg = [pscustomobject]@{ engine = "auto"; piper_voice = "en_US-danny-low"; pilot_voice = "en_US-ryan-low"; pilot_length_scale = 0.9
-                          length_scale = 0.8; sentence_silence = 0.35; pitch = 1.0
+                          length_scale = 0.8; sentence_silence = 0.35; period_pause = 0.6; pitch = 1.0
                           speak_system_chat = $true; speak_claude_lines = $true; speak_radio = $true; log_dir = "" }
 if (Test-Path $cfgPath) {
     $user = Get-Content $cfgPath -Raw | ConvertFrom-Json
@@ -57,7 +57,28 @@ function Speak-Line([string]$text, [bool]$pilot = $false) {
             # the pilot voice as recorded: its own speed, no pitch change
             if ($pv) { $len = [double]$cfg.pilot_length_scale; $pt = 1.0; $m = $pilotModel }
             if (Test-Path $wav) { Remove-Item $wav -Force }
-            $text | & $piper -m $m -f $wav --length_scale ($len * $pt) --sentence_silence ($sil * $pt) 2>$null | Out-Null
+            # each sentence is spoken on its own and joined with a real pause: Piper runs "at 6. Good hunting" together (a period after a number is not a stop for it)
+            $parts = @([regex]::Split($text, '(?<=[.!?])\s+') | Where-Object { $_.Trim() -ne "" })
+            $one = Join-Path $state "part.wav"
+            $ms = New-Object IO.MemoryStream; $hdr = $null; $rate = 0
+            for ($i = 0; $i -lt $parts.Count; $i++) {
+                if (Test-Path $one) { Remove-Item $one -Force }
+                $parts[$i] | & $piper -m $m -f $one --length_scale ($len * $pt) --sentence_silence ($sil * $pt) 2>$null | Out-Null
+                if (-not (Test-Path $one)) { continue }
+                $b = [IO.File]::ReadAllBytes($one)
+                $k = 12; $d0 = -1; $dl = 0
+                while ($k + 8 -le $b.Length) { $id = [Text.Encoding]::ASCII.GetString($b, $k, 4); $sz = [BitConverter]::ToInt32($b, $k + 4); if ($id -eq "data") { $d0 = $k + 8; $dl = [Math]::Min($sz, $b.Length - $d0); break }; $k += 8 + $sz }
+                if ($d0 -lt 0) { continue }
+                if ($null -eq $hdr) { $hdr = New-Object byte[] $d0; [Array]::Copy($b, 0, $hdr, 0, $d0); $rate = [BitConverter]::ToInt32($b, 24) }
+                $ms.Write($b, $d0, $dl)
+                if ($i -lt $parts.Count - 1) { $z = New-Object byte[] ([int]($rate * [double]$cfg.period_pause) * 2); $ms.Write($z, 0, $z.Length) }
+            }
+            if ($null -ne $hdr) {
+                $pcm = $ms.ToArray()
+                [BitConverter]::GetBytes([int]($hdr.Length + $pcm.Length - 8)).CopyTo($hdr, 4)
+                [BitConverter]::GetBytes([int]$pcm.Length).CopyTo($hdr, $hdr.Length - 4)
+                $out = [IO.File]::Create($wav); $out.Write($hdr, 0, $hdr.Length); $out.Write($pcm, 0, $pcm.Length); $out.Close()
+            }
             if (Test-Path $wav) {
                 if ($pt -ne 1.0) {
                     $b = [IO.File]::ReadAllBytes($wav); $r = [BitConverter]::ToInt32($b, 24); $n = [int]($r * $pt)
