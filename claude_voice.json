@@ -1,10 +1,13 @@
 {
   "engine": "auto",
   "piper_voice": "en_US-danny-low",
+  "pilot_voice": "en_US-ryan-low",
+  "pilot_length_scale": 0.9,
   "length_scale": 0.8,
   "sentence_silence": 0.35,
   "pitch": 1.0,
   "speak_system_chat": true,
   "speak_claude_lines": true,
+  "speak_radio": true,
   "log_dir": ""
 }

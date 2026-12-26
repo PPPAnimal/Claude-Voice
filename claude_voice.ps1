@@ -1,19 +1,22 @@
 # Claude Voice for the Purchasing Power Project: speaks the AI commander's in-game replies aloud.
 # It follows your Arma 3 log for "PPPVOICE|..." lines that the PPP server's in-game handler writes, and speaks
 #   - system chat lines (channel 16), and
-#   - any chat line that starts with "Claude:".
+#   - any chat line that starts with "Claude:", and
+#   - airport radio calls (from atc-pilot / atc-tower): pilots in the Ryan voice when installed, the tower in Danny.
 # Voice: Piper when the optional pack is installed (folder piper\ next to this script), else a Windows voice.
 # Nothing is sent anywhere. Settings: claude_voice.json (next to this script).
 # Run:  powershell -File claude_voice.ps1            (use "Start Claude Voice.cmd")
 #       powershell -File claude_voice.ps1 -Test "text"  speak one line and exit
-param([string]$Test = "")
+#       powershell -File claude_voice.ps1 -TestPilot "text"  the same in the pilot voice
+param([string]$Test = "", [string]$TestPilot = "")
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $state = Join-Path $env:LOCALAPPDATA "ClaudeVoice"
 New-Item -ItemType Directory -Force $state | Out-Null
 $cfgPath = Join-Path $root "claude_voice.json"
-$cfg = [pscustomobject]@{ engine = "auto"; piper_voice = "en_US-danny-low"; length_scale = 0.8; sentence_silence = 0.35; pitch = 1.0
-                          speak_system_chat = $true; speak_claude_lines = $true; log_dir = "" }
+$cfg = [pscustomobject]@{ engine = "auto"; piper_voice = "en_US-danny-low"; pilot_voice = "en_US-ryan-low"; pilot_length_scale = 0.9
+                          length_scale = 0.8; sentence_silence = 0.35; pitch = 1.0
+                          speak_system_chat = $true; speak_claude_lines = $true; speak_radio = $true; log_dir = "" }
 if (Test-Path $cfgPath) {
     $user = Get-Content $cfgPath -Raw | ConvertFrom-Json
     foreach ($p in $user.PSObject.Properties) { $cfg | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
@@ -23,6 +26,9 @@ $win = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $piper = Join-Path $root "piper\piper\piper.exe"
 $model = Join-Path $root ("piper\voices\" + $cfg.piper_voice + ".onnx")
 $usePiper = ($cfg.engine -ne "windows") -and (Test-Path $piper) -and (Test-Path $model)
+# pilot radio calls: the pilot voice (Ryan) when it is installed, else the main voice
+$pilotModel = Join-Path $root ("piper\voices\" + $cfg.pilot_voice + ".onnx")
+$usePilot = $usePiper -and (Test-Path $pilotModel)
 $wav = Join-Path $state "say.wav"
 $logf = Join-Path $state "claude_voice.log"
 
@@ -39,16 +45,19 @@ $acro = @("AI","AA","AT","HQ","UAV","APC","IFV","PPP","CTI","LED","GPS","HMG","L
 function Fix-Caps([string]$t) {
     [regex]::Replace($t, '\b[A-Z]{2,}\b', { param($m) if ($acro -contains $m.Value) { $m.Value } else { $m.Value.ToLower() } })
 }
-function Speak-Line([string]$text) {
+function Speak-Line([string]$text, [bool]$pilot = $false) {
     $text = ($text -replace '\s+', ' ').Trim()
     $text = Fix-Caps $text
     if ($text.Length -lt 2) { return }
-    Log ("speak: " + $text)
+    $pv = $pilot -and $usePilot
+    Log ("speak" + $(if ($pv) { " (pilot)" } else { "" }) + ": " + $text)
     if ($usePiper) {
         try {
-            $len = [double]$cfg.length_scale; $sil = [double]$cfg.sentence_silence; $pt = [double]$cfg.pitch
+            $len = [double]$cfg.length_scale; $sil = [double]$cfg.sentence_silence; $pt = [double]$cfg.pitch; $m = $model
+            # the pilot voice as recorded: its own speed, no pitch change
+            if ($pv) { $len = [double]$cfg.pilot_length_scale; $pt = 1.0; $m = $pilotModel }
             if (Test-Path $wav) { Remove-Item $wav -Force }
-            $text | & $piper -m $model -f $wav --length_scale ($len * $pt) --sentence_silence ($sil * $pt) 2>$null | Out-Null
+            $text | & $piper -m $m -f $wav --length_scale ($len * $pt) --sentence_silence ($sil * $pt) 2>$null | Out-Null
             if (Test-Path $wav) {
                 if ($pt -ne 1.0) {
                     $b = [IO.File]::ReadAllBytes($wav); $r = [BitConverter]::ToInt32($b, 24); $n = [int]($r * $pt)
@@ -73,6 +82,7 @@ function Speak-Line([string]$text) {
 }
 
 if ($Test -ne "") { Speak-Line $Test; exit }
+if ($TestPilot -ne "") { Speak-Line $TestPilot $true; exit }
 
 $pidf = Join-Path $state "claude_voice.pid"
 if (Test-Path $pidf) {
@@ -80,7 +90,7 @@ if (Test-Path $pidf) {
     if ($old -and (Get-Process -Id $old -ErrorAction SilentlyContinue)) { Log "already running"; exit }
 }
 Set-Content -LiteralPath $pidf -Value $PID
-Log ("started; voice engine: " + $(if ($usePiper) { "Piper " + $cfg.piper_voice } else { "Windows" }))
+Log ("started; voice engine: " + $(if ($usePiper) { "Piper " + $cfg.piper_voice } else { "Windows" }) + "; pilot voice: " + $(if ($usePilot) { $cfg.pilot_voice } else { "same" }))
 
 $dir = if ($cfg.log_dir) { $cfg.log_dir } else { Join-Path $env:LOCALAPPDATA "Arma 3" }
 $cur = ""; $pos = 0L
@@ -99,12 +109,14 @@ while ($true) {
         $sr.Close(); $fs.Close()
         $todo = @()
         foreach ($ln in ($chunk -split "`r?`n")) {
-            if (-not ($ln -match 'PPPVOICE\|ch (-?\d+)\|from [^|]*\|name [^|]*\|(.*)$')) { continue }
-            $ch = [int]$Matches[1]; $tx = $Matches[2]
-            if ($ch -eq 16 -and $cfg.speak_system_chat) { $todo += $tx }
-            elseif ($tx -match '^Claude:\s*(.*)$' -and $cfg.speak_claude_lines) { $todo += $Matches[1] }
+            if (-not ($ln -match 'PPPVOICE\|ch (-?\d+)\|from ([^|]*)\|name [^|]*\|(.*)$')) { continue }
+            $ch = [int]$Matches[1]; $fr = $Matches[2].Trim(); $tx = $Matches[3]
+            # airport radio: "from atc-pilot" (pilot voice) or "from atc-tower" (main voice), on any channel
+            if ($fr -like "atc-*") { if ($cfg.speak_radio) { $todo += ,@($tx, ($fr -eq "atc-pilot")) } }
+            elseif ($ch -eq 16 -and $cfg.speak_system_chat) { $todo += ,@($tx, $false) }
+            elseif ($tx -match '^Claude:\s*(.*)$' -and $cfg.speak_claude_lines) { $todo += ,@($Matches[1], $false) }
         }
         if ($todo.Count -gt 6) { $todo = $todo[($todo.Count - 6)..($todo.Count - 1)] }
-        foreach ($t in $todo) { Speak-Line $t }
+        foreach ($t in $todo) { Speak-Line $t[0] $t[1] }
     } else { $fs.Close(); Start-Sleep -Milliseconds 400 }
 }
