@@ -46,6 +46,7 @@ Edit `claude_voice.json` (Notepad is fine), then stop and start Claude Voice:
 | `pilot_length_scale` | speed of the pilot voice, default `0.9` |
 | `length_scale` | speed with Piper: lower is faster, `0.8` is brisk, `1.0` is normal |
 | `sentence_silence` | pause between sentences, seconds |
+| `period_pause` | extra pause after each . ! or ? (each sentence is spoken on its own, so a stop after a number like "at 6." is kept), seconds |
 | `pitch` | `1.0` is the voice as is; lower numbers (for example `0.88`) make it deeper and slower |
 | `speak_system_chat` | read system chat lines (service trucks, tips, notices) |
 | `speak_claude_lines` | read chat lines that start with `Claude:` |
